@@ -1,6 +1,6 @@
 Package: JPSurv
-Version: 3.0.20
-Date: 2025-05-15
+Version: 3.1.0
+Date: 2026-12-04
 Title: Joinpoint Model for Relative and Cause-Specific Survival
 Authors@R: c(person(given="Angela", family="Mariotto", role="aut"),
              person(given="Theresa", family="Devasia", role="aut"),
@@ -14,7 +14,7 @@ License: GPL (>= 2)
 Imports: ggplot2,ggrepel, scales
 Depends: R (>= 3.5.0)
 NeedsCompilation: no
-Packaged: 2025-05-15 18:28:57 UTC; wheelerwi
+Packaged: 2026-12-04 20:38:16 UTC; wheelerwi
 Author: Angela Mariotto [aut],
   Theresa Devasia [aut],
   Yongwu Shao [aut],
@@ -24,4 +24,4 @@ Author: Angela Mariotto [aut],
   Bill Wheeler [cre]
 Maintainer: Bill Wheeler <wheelerb@imsweb.com>
 Repository: CRAN
-Date/Publication: 2025-05-19 14:20:09 UTC
+Date/Publication: 2026-12-08 16:50:15 UTC

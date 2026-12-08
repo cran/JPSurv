@@ -1,3 +1,34 @@
+# History:
+# 2026-09-24 Change lm() calls to lm.fit() for efficiency
+
+# Function to compute the full covariance matrix (with missing values) from
+#   the object returned by lm.fit()
+get_lm.fit_cov <- function(lm_fit) {
+  coef          <- lm_fit$coefficients
+  npar          <- length(coef)
+  nms           <- names(coef)
+  ret           <- matrix(0, nrow=npar, ncol=npar)
+  rownames(ret) <- nms
+  colnames(ret) <- nms
+  if (lm_fit$rank > 0L) {
+    rank_index  <- seq_len(lm_fit$rank)
+    pivot_index <- lm_fit$qr$pivot[rank_index]
+
+    Rmat         <- lm_fit$qr$qr[rank_index, rank_index, drop = FALSE]
+    cov_unscaled <- chol2inv(Rmat)
+
+    # lm.fit() was run on pre-whitened data, so these residuals are already
+    # sqrt(w) * (y - X beta).  Their squared sum is the weighted RSS.
+    sigma2        <- sum(lm_fit$residuals^2) / lm_fit$df.residual
+    cov_estimable <- cov_unscaled * sigma2
+    ret[pivot_index, pivot_index] <- cov_estimable
+
+    ret
+  }
+}
+
+
+
 ### Below are the R code changes by FZ
 ### - aapc.multiints was added for multiple selected intervals. 08/15/2019
 ### - .getSeAapc and aapc.multiints were updated for user-specified year range. 09/09/2019
@@ -75,13 +106,28 @@
 		for (i in 1:100) {
 			UW = linkfun$UW(old_beta,old_gamma);
 			X = X1; #local variable
-			if(!is.null(Z)){
-			 lm_fit = lm(UW$U ~ -1 + X + Z, weights = 1 / UW$W);
-			}else{
-			 lm_fit = lm(UW$U ~ -1 + X, weights = 1 / UW$W);
-			}
 
-			deltagamma = lm_fit$coefficients;
+                        # 2026-09-24 BW Change lm to lm.fit
+			#if(!is.null(Z)){
+			# lm_fit = lm(UW$U ~ -1 + X + Z, weights = 1 / UW$W);
+			#}else{
+			# lm_fit = lm(UW$U ~ -1 + X, weights = 1 / UW$W);
+			#}
+                        sqrt_fit_W <- as.vector(sqrt(1/UW$W))
+                        fit_Y      <- (UW$U)*sqrt_fit_W
+                        if(!is.null(Z)){
+                         fit_X           <- cbind(X, Z)*sqrt_fit_W     
+                         # Prefix coefficient names with "X" and "Z" to make consistent with previous version
+                         colnames(fit_X) <- c(paste0("X", colnames(X)), paste0("Z", colnames(Z))) 
+			}else{
+                         fit_X           <- X*sqrt_fit_W
+                         # Prefix coefficient names with "X" to make consistent with previous version
+                         colnames(fit_X) <- paste0("X", colnames(X))
+			}
+                        lm_fit           <- stats::lm.fit(x=fit_X, y=fit_Y)
+                        coef             <- lm_fit$coefficients
+			deltagamma       <- coef
+
 			NACols = is.na(deltagamma);
 			deltagamma[NACols] = 0;
 			scale = 1.0;
@@ -126,8 +172,21 @@
 		#result$pred = pred;
 		result$ll = new_ll;
 		Estimates = c(new_beta,new_gamma);
-		summ_fit = summary(lm_fit);
-		Std.Error = summ_fit$coefficients[, "Std. Error"];
+
+                # 2026-09-24 Change code below for using lm.fit now
+                # Things to note here: 
+                # 1. lm_fit$coefficients can contain missing values if any covariate could not be estimated
+                # 2. summary(lm_fit)$coefficients will NOT contain missing values in the "Estimate" column
+                # 3. vcov(lm_fit) will contain missing values
+                # The original code does not look like it would work correctly, so some error checking has been added 
+                # Get vector of standard errors
+		#summ_fit = summary(lm_fit);
+		#Std.Error = summ_fit$coefficients[, "Std. Error"];
+                vcov_lm_fit <- get_lm.fit_cov(lm_fit)
+                Std.Error   <- sqrt(diag(vcov_lm_fit))  
+
+                # 2026-09-24 Error check
+                if (length(Std.Error) != length(fitNACols)) stop("ERROR in GetEstimate: length(Std.Error) != length(fitNACols)")
 		Std.Error[fitNACols]=0;
 		result$coefficients = cbind(Estimates, Std.Error);
 		.fillNA=function(mdata,NAs,varmatrixnames){
@@ -143,13 +202,13 @@
 		        }
 		      }else if (Index == length(NAs) && Index >1){
 		        res = rbind(res[1:(Index-1),],matrix(0,1,ncol(res)));
-          }else{
-            if(nrow(res)>=Index){
+                      }else{
+                        if(nrow(res)>=Index){
 		          res = rbind(res[1:(Index-1),],matrix(0,1,ncol(res)),res[Index:nrow(res),]);
 		        }else{
 		          res = rbind(res[1:(Index-1),],matrix(0,1,ncol(res)));
 		        }
-          }
+                      }
 		    }
 		  }
 		  if(length(NAs)>0)for(Index in 1:length(NAs)){
@@ -162,20 +221,22 @@
 		        }
 		      }else if (Index == length(NAs) && Index >1){
 		        res = cbind(res[,1:(Index-1)],matrix(0, nrow(res),1));
-          }else{
-            if(ncol(res)>=Index){
+                      }else{
+                        if(ncol(res)>=Index){
 		          res = cbind(res[,1:(Index-1)],matrix(0, nrow(res),1),res[,Index:ncol(res)]);
 		        }else{
 		          res = cbind(res[,1:(Index-1)],matrix(0, nrow(res),1));
 		        }
-          }
+                      }
 		    }
 		  }
 		  colnames(res)[NAs] = varmatrixnames[NAs];
 		  rownames(res) = colnames(res);
 		  return(res);
 		}
-		result$covariance = .fillNA(vcov(lm_fit),fitNACols,varmatrixnames);
+                # 2026-09-24 BW Use the covariance matrix computed above from lm.fit()
+		#result$covariance = .fillNA(vcov(lm_fit),fitNACols,varmatrixnames);
+                result$covariance = .fillNA(vcov_lm_fit,fitNACols,varmatrixnames);
 		result$aic = 2 * (p+numparaCovar) - 2 * new_ll;
 		result$bic = (p+numparaCovar) * log(sum(N)) -2 * new_ll;
 		result$converged = converged;

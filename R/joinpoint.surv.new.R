@@ -898,7 +898,7 @@ joinpoint <- function(data, subset=NULL, na.action = na.fail, year="Year", inter
   m.covars=NULL;
   covar.names=NULL;
   referencelevel=NULL;
- 
+
   if(!is.null(model.form)){
     #mfcall.datainfo$data=inputdata;
     mfcall.datainfo$data=as.name("crntdata");
